@@ -1416,7 +1416,7 @@ class _MapScreenState extends State<MapScreen> {
       context: context,
       builder: (context) => RepeaterLoginDialog(
         repeater: repeater,
-        onLogin: (password, isAdmin) {
+        onLogin: (password, permissionLevel) {
           // Navigate to repeater hub screen after successful login
           Navigator.push(
             context,
@@ -1424,7 +1424,7 @@ class _MapScreenState extends State<MapScreen> {
               builder: (context) => RepeaterHubScreen(
                 repeater: repeater,
                 password: password,
-                isAdmin: isAdmin,
+                permissionLevel: permissionLevel,
               ),
             ),
           );
@@ -1438,7 +1438,7 @@ class _MapScreenState extends State<MapScreen> {
       context: context,
       builder: (context) => RoomLoginDialog(
         room: room,
-        // onLogin(password, isAdmin) isAdmin not used for room caht screen
+        // onLogin(password, permissionLevel) — not used for the chat screen
         onLogin: (password, _) {
           final connector = context.read<MeshCoreConnector>();
           final unread = connector.getUnreadCountForContactKey(

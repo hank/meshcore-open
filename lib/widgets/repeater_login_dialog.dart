@@ -15,7 +15,7 @@ import 'path_management_dialog.dart';
 
 class RepeaterLoginDialog extends StatefulWidget {
   final Contact repeater;
-  final Function(String password, bool isAdmin) onLogin;
+  final Function(String password, int permissionLevel) onLogin;
 
   const RepeaterLoginDialog({
     super.key,
@@ -120,7 +120,7 @@ class _RepeaterLoginDialogState extends State<RepeaterLoginDialog> {
           : '${selection.hopCount} hops';
       appLogger.info('Login routing: $selectionLabel', tag: 'RepeaterLogin');
       bool? loginResult;
-      bool isAdmin = false;
+      int permissionLevel = 0;
       for (int attempt = 0; attempt < _maxAttempts; attempt++) {
         if (!mounted) return;
         setState(() {
@@ -133,10 +133,11 @@ class _RepeaterLoginDialogState extends State<RepeaterLoginDialog> {
         );
         await _connector.sendFrame(loginFrame);
 
-        (loginResult, isAdmin) = await _awaitLoginResponse(timeout);
+        (loginResult, permissionLevel) = await _awaitLoginResponse(timeout);
         if (loginResult == true) {
           appLogger.info(
-            'Login succeeded for ${repeater.name}',
+            'Login succeeded for ${repeater.name} '
+            '(permissionLevel=$permissionLevel)',
             tag: 'RepeaterLogin',
           );
           break;
@@ -214,7 +215,7 @@ class _RepeaterLoginDialogState extends State<RepeaterLoginDialog> {
 
       if (mounted) {
         Navigator.pop(context, password);
-        Future.microtask(() => widget.onLogin(password, isAdmin));
+        Future.microtask(() => widget.onLogin(password, permissionLevel));
       }
     } catch (e) {
       final repeater = _resolveRepeater(_connector);
@@ -231,23 +232,36 @@ class _RepeaterLoginDialogState extends State<RepeaterLoginDialog> {
     }
   }
 
-  // _awaitLoginResponse returns a record of bool, for success and if the client is an admin
-  Future<(bool?, bool)> _awaitLoginResponse(Duration timeout) async {
+  // Returns (success, permissionLevel). Newer firmware embeds the ACL permission
+  // level at byte 12 (after [code, legacyFlag, 6-byte pubkey prefix, 4-byte
+  // session]). Byte 1 is a 0/1 legacy admin flag that older firmware uses on
+  // its own; we honor it as a fallback so old admins still get admin UI.
+  Future<(bool?, int)> _awaitLoginResponse(Duration timeout) async {
     final completer = Completer<bool?>();
     Timer? timer;
     StreamSubscription<Uint8List>? subscription;
     final targetPrefix = widget.repeater.publicKey.sublist(0, 6);
-    bool isAdmin = false;
+    int permissionLevel = 0;
     subscription = _connector.receivedFrames.listen((frame) {
       if (frame.isEmpty) return;
       final code = frame[0];
       if (code != pushCodeLoginSuccess && code != pushCodeLoginFail) return;
       if (frame.length < 8) return;
-      // NOTE: a bug in the repeater firmware only ever sends 1 or 0 back, not the
-      // expected client permissions
-      isAdmin = (frame[1] == 1);
+      final extLevel = frame.length > 12 ? frame[12] : 0;
+      final legacyAdmin = frame[1] == 1;
+      permissionLevel = extLevel != 0 ? extLevel : (legacyAdmin ? 3 : 0);
       final prefix = frame.sublist(2, 8);
       if (!listEquals(prefix, targetPrefix)) return;
+
+      final hex = frame
+          .map((b) => b.toRadixString(16).padLeft(2, '0'))
+          .join(' ');
+      appLogger.info(
+        'Login response (${frame.length} bytes) [$hex] '
+        'legacyAdmin=$legacyAdmin extLevel=$extLevel '
+        '→ permissionLevel=$permissionLevel',
+        tag: 'RepeaterLogin',
+      );
 
       completer.complete(code == pushCodeLoginSuccess);
       subscription?.cancel();
@@ -264,7 +278,7 @@ class _RepeaterLoginDialogState extends State<RepeaterLoginDialog> {
     final result = await completer.future;
     timer.cancel();
     await subscription.cancel();
-    return (result, isAdmin);
+    return (result, permissionLevel);
   }
 
   @override

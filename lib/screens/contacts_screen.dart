@@ -970,7 +970,7 @@ class _ContactsScreenState extends State<ContactsScreen>
       context: context,
       builder: (context) => RepeaterLoginDialog(
         repeater: repeater,
-        onLogin: (password, isAdmin) {
+        onLogin: (password, permissionLevel) {
           // Navigate to repeater hub screen after successful login
           Navigator.push(
             context,
@@ -978,7 +978,7 @@ class _ContactsScreenState extends State<ContactsScreen>
               builder: (context) => RepeaterHubScreen(
                 repeater: repeater,
                 password: password,
-                isAdmin: isAdmin,
+                permissionLevel: permissionLevel,
               ),
             ),
           );
@@ -996,7 +996,7 @@ class _ContactsScreenState extends State<ContactsScreen>
       context: context,
       builder: (context) => RoomLoginDialog(
         room: room,
-        onLogin: (password, isAdmin) {
+        onLogin: (password, permissionLevel) {
           final connector = context.read<MeshCoreConnector>();
           final unread =
               connector.getUnreadCountForContactKey(room.publicKeyHex);
@@ -1009,7 +1009,7 @@ class _ContactsScreenState extends State<ContactsScreen>
                   ? RepeaterHubScreen(
                       repeater: room,
                       password: password,
-                      isAdmin: isAdmin,
+                      permissionLevel: permissionLevel,
                     )
                   : ChatScreen(
                       contact: room,

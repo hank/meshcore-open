@@ -14,14 +14,21 @@ import 'neighbors_screen.dart';
 class RepeaterHubScreen extends StatelessWidget {
   final Contact repeater;
   final String password;
-  final bool isAdmin;
+  final int permissionLevel;
 
   const RepeaterHubScreen({
     super.key,
     required this.repeater,
     required this.password,
-    required this.isAdmin,
+    required this.permissionLevel,
   });
+
+  // Permission levels (low 3 bits): 0=Guest, 1=ReadOnly, 2=ReadWrite, 3=Admin,
+  // 4=RegionManager. RegionManager gets the CLI (for region commands) but no
+  // other admin-only UI.
+  bool get _isAdmin => permissionLevel == 3;
+  bool get _isRegionManager => permissionLevel == 4;
+  bool get _hasCli => _isAdmin || _isRegionManager;
 
   @override
   Widget build(BuildContext context) {
@@ -30,19 +37,21 @@ class RepeaterHubScreen extends StatelessWidget {
     final chemistry = settingsService.batteryChemistryForRepeater(
       repeater.publicKeyHex,
     );
+    final isAdmin = _isAdmin;
+    final hasCli = _hasCli;
     return Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (isAdmin)
+            if (hasCli)
               Text(
                 repeater.type == advTypeRepeater
                     ? l10n.repeater_management
                     : l10n.room_management,
               ),
-            if (!isAdmin)
+            if (!hasCli)
               Text(
                 repeater.type == advTypeRepeater
                     ? l10n.repeater_guest
@@ -181,7 +190,7 @@ class RepeaterHubScreen extends StatelessWidget {
               ),
             const SizedBox(height: 24),
             Text(
-              isAdmin
+              hasCli
                   ? l10n.repeater_managementTools
                   : l10n.repeater_guestTools,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -223,9 +232,9 @@ class RepeaterHubScreen extends StatelessWidget {
                 );
               },
             ),
-            if (isAdmin) const SizedBox(height: 12),
+            if (hasCli) const SizedBox(height: 12),
             // CLI button
-            if (isAdmin)
+            if (hasCli)
               _buildManagementCard(
                 context,
                 icon: Icons.terminal,
